@@ -14,7 +14,7 @@ require (
 	github.com/jcmturner/gokrb5/v8 v8.4.4
 	github.com/kdomanski/iso9660 v0.4.0
 	github.com/klauspost/compress v1.20.5
-	github.com/masterzen/winrm v0.0.0-20261114181639-d693523ae428
+	github.com/masterzen/winrm v0.0.0-20261203182748-da935e8e1142
 	github.com/ulikunitz/xz v0.5.18
 	golang.org/x/crypto v0.59.0
 )
