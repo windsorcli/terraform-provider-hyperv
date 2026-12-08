@@ -10,15 +10,12 @@
       "description": "Pin GitHub Actions to specific commit SHAs",
       "matchManagers": ["github-actions"],
       "pinDigests": true,
-      "automerge": true,
-      "automergeType": "pr",
-      "automergeStrategy": "squash",
       "matchPackageNames": ["/.*/"],
       "labels": ["dependencies"]
     },
     {
       "description": "Automerge dependency updates",
-      "matchUpdateTypes": ["major", "minor", "patch"],
+      "matchUpdateTypes": ["minor", "patch"],
       "enabled": true,
       "automerge": true,
       "automergeType": "pr",
@@ -45,8 +42,37 @@
       "automergeType": "pr",
       "automergeStrategy": "squash",
       "labels": ["dependencies"]
+    },
+    {
+      "description": "A person reviews every major update",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
+      "description": "A person reviews GitHub Actions updates, after a 7-day wait",
+      "matchManagers": ["github-actions"],
+      "automerge": false,
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "A person reviews HashiCorp releases (Terraform, Go modules, providers), after a 7-day wait",
+      "matchPackageNames": ["hashicorp/**", "github.com/hashicorp/**"],
+      "automerge": false,
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "A person reviews Terraform provider updates, after a 7-day wait",
+      "matchManagers": ["terraform"],
+      "automerge": false,
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "Wait 7 days before updating aqua packages",
+      "matchFileNames": ["aqua.yaml"],
+      "minimumReleaseAge": "7 days"
     }
   ],
+  "internalChecksFilter": "strict",
   "platformAutomerge": true,
   "customManagers": [
     {
@@ -61,6 +87,15 @@
       ],
       "datasourceTemplate": "go",
       "versioningTemplate": "semver"
+    },
+    {
+      "description": "Update TERRAFORM_VERSION in the CI workflow, together with aqua.yaml",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yaml$/"],
+      "matchStrings": ["TERRAFORM_VERSION: '(?<currentValue>[^']+)'"],
+      "depNameTemplate": "hashicorp/terraform",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
     }
   ],
   "labels": ["dependencies"],
