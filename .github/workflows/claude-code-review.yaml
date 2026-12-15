@@ -22,16 +22,32 @@ jobs:
       github.event.pull_request.user.type != 'Bot' &&
       !contains(github.event.pull_request.labels.*.name, 'dependencies') &&
       !github.event.pull_request.draft
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     steps:
+      - name: Resolve live head
+        id: head
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          LIVE_SHA=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" --jq .head.sha)
+          echo "sha=$LIVE_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$LIVE_SHA" != "$EVENT_SHA" ]; then echo "stale=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.head.outputs.stale != 'true'
         with:
+          ref: ${{ steps.head.outputs.sha }}
           fetch-depth: 0
       - name: Fetch base ref
+        if: steps.head.outputs.stale != 'true'
         run: git fetch --depth=1 origin ${{ github.base_ref }}
       - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        if: steps.head.outputs.stale != 'true'
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_SHA: ${{ steps.head.outputs.sha }}
           BASE_REF: ${{ github.base_ref }}
           GH_REPO: ${{ github.repository }}
           STICKY_MARKER: "<!-- claude-code-review:summary -->"
