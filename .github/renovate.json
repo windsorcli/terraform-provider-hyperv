@@ -11,7 +11,7 @@
       "matchManagers": ["github-actions"],
       "pinDigests": true,
       "matchPackageNames": ["/.*/"],
-      "labels": ["chore"]
+      "labels": ["dependencies"]
     },
     {
       "description": "Automerge dependency updates",
@@ -20,7 +20,7 @@
       "automerge": true,
       "automergeType": "pr",
       "automergeStrategy": "squash",
-      "labels": ["chore"]
+      "labels": ["dependencies"]
     },
     {
       "description": "Update Go modules; group HashiCorp framework + log + go + testing together",
@@ -28,7 +28,7 @@
       "automerge": true,
       "automergeType": "pr",
       "automergeStrategy": "squash",
-      "labels": ["chore"]
+      "labels": ["go", "dependencies"]
     },
     {
       "description": "Group HashiCorp Terraform plugin libraries — they share transitive deps and bicker if updated separately",
@@ -41,7 +41,7 @@
       "automerge": true,
       "automergeType": "pr",
       "automergeStrategy": "squash",
-      "labels": ["chore"]
+      "labels": ["dependencies"]
     },
     {
       "description": "A person reviews every major update",
@@ -98,6 +98,6 @@
       "extractVersionTemplate": "^v(?<version>.*)$"
     }
   ],
-  "labels": ["chore"],
+  "labels": ["dependencies"],
   "postUpdateOptions": ["gomodTidy"]
 }
