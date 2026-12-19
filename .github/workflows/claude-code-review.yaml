@@ -212,7 +212,7 @@ jobs:
               (5.1 vs 7.4 floor — see docs/PLAN.md §5), and resource
               CRUD/Read drift handling.
           claude_args: |
-            --model claude-sonnet-4-6
+            --model claude-sonnet-5-5
             --max-turns 80
             --allowedTools "Read,Grep,Glob,Bash(git:*),Bash(gh pr view:*),Bash(gh pr edit:*),Bash(gh pr diff:*),Bash(gh api:*),Bash(jq:*),Bash(cat:*),Bash(tee:*),Bash(mktemp:*),Bash(head:*),Bash(xargs:*),Bash(python3:*),Bash(go vet:*),Write"
             --disallowedTools WebSearch,WebFetch
@@ -311,7 +311,7 @@ jobs:
             That is all. Do not post new comments. Do not modify the PR
             description. Be fast.
           claude_args: |
-            --model claude-sonnet-4-6
+            --model claude-sonnet-5-5
             --max-turns 20
             --allowedTools "Read,Bash(gh api:*),Bash(cat:*),Bash(jq:*)"
             --disallowedTools WebSearch,WebFetch
