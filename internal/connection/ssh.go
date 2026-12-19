@@ -686,7 +686,10 @@ func waitForDone(ctx context.Context, done <-chan error, closeFn func()) error {
 		}
 		closeFn()
 		// Leaks until reconnect on a truly dead transport; closing the shared client here would abort other in-flight calls.
-		go func() { <-done }()
+		go func() {
+			err := <-done
+			_ = err // The caller already returned ctx.Err(); this receive only frees the sender.
+		}()
 		return ctx.Err()
 	}
 }
