@@ -147,9 +147,6 @@ jobs:
               >
               > {Optional second paragraph on notable behavioral or
               > structural detail.}
-              >
-              > Reviewed by Claude for commit `<short SHA of PR_HEAD_SHA>`.
-
               <!-- /claude-code-review:summary -->
 
             Hard rules: prose paragraphs only, no bullet lists, no file
