@@ -3,7 +3,6 @@
 Manage the lifecycle of Microsoft Hyper-V virtual machines, switches, disks, and images from Terraform — with a provider binary that runs on Linux, macOS, or Windows and talks to Hyper-V hosts over local PowerShell, SSH, or WinRM.
 
 [![CI](https://github.com/windsorcli/terraform-provider-hyperv/actions/workflows/ci.yaml/badge.svg)](https://github.com/windsorcli/terraform-provider-hyperv/actions/workflows/ci.yaml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/windsorcli/terraform-provider-hyperv)](https://goreportcard.com/report/github.com/windsorcli/terraform-provider-hyperv)
 [![Latest Release](https://img.shields.io/github/v/release/windsorcli/terraform-provider-hyperv?include_prereleases&sort=semver)](https://github.com/windsorcli/terraform-provider-hyperv/releases)
 [![License: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-blue.svg)](LICENSE)
 
