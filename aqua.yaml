@@ -15,4 +15,4 @@ packages:
   - name: goreleaser/goreleaser@v2.20.6
   - name: securego/gosec@v2.30.0
   - name: hashicorp/terraform@v1.17.3
-  - name: mikefarah/yq@v4.54.3
+  - name: mikefarah/yq@v4.55.1
