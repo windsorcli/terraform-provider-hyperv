@@ -5,6 +5,7 @@ Manage the lifecycle of Microsoft Hyper-V virtual machines, switches, disks, and
 [![CI](https://github.com/windsorcli/terraform-provider-hyperv/actions/workflows/ci.yaml/badge.svg)](https://github.com/windsorcli/terraform-provider-hyperv/actions/workflows/ci.yaml)
 [![Latest Release](https://img.shields.io/github/v/release/windsorcli/terraform-provider-hyperv?include_prereleases&sort=semver)](https://github.com/windsorcli/terraform-provider-hyperv/releases)
 [![License: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/windsorcli/terraform-provider-hyperv/badge)](https://scorecard.dev/viewer/?uri=github.com/windsorcli/terraform-provider-hyperv)
 
 > [!IMPORTANT]
 > This provider is pre-1.0. Schema, attribute names, and behavior may change between minor versions until `v1.0.0` ships. Pin to an exact version in production.
