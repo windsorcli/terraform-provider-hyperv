@@ -8,8 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -643,6 +648,36 @@ func TestBuildWinRMStreamFileScript(t *testing.T) {
 			path: `C:\weird's\path.iso`,
 			want: []string{`[IO.File]::OpenWrite('C:\weird''s\path.iso')`},
 		},
+		{
+			name: "U+2018 is doubled",
+			path: "C:\\a\u2018b.iso",
+			want: []string{"[IO.File]::OpenWrite('C:\\a\u2018\u2018b.iso')"},
+		},
+		{
+			name: "U+2019 is doubled",
+			path: "C:\\a\u2019b.iso",
+			want: []string{"[IO.File]::OpenWrite('C:\\a\u2019\u2019b.iso')"},
+		},
+		{
+			name: "U+201A is doubled",
+			path: "C:\\a\u201ab.iso",
+			want: []string{"[IO.File]::OpenWrite('C:\\a\u201a\u201ab.iso')"},
+		},
+		{
+			name: "U+201B is doubled",
+			path: "C:\\a\u201bb.iso",
+			want: []string{"[IO.File]::OpenWrite('C:\\a\u201b\u201bb.iso')"},
+		},
+		{
+			name: "adjacent quotes are each doubled",
+			path: "C:\\a'\u2019b.iso",
+			want: []string{"[IO.File]::OpenWrite('C:\\a''\u2019\u2019b.iso')"},
+		},
+		{
+			name: "double quotes pass through",
+			path: "C:\\a\u201cb\u201d.iso",
+			want: []string{"[IO.File]::OpenWrite('C:\\a\u201cb\u201d.iso')"},
+		},
 	}
 
 	for _, tc := range cases {
@@ -819,6 +854,32 @@ func makePayload(sig, sealed []byte) []byte {
 	return buf
 }
 
+// TestBuildWinRMStreamFileScript_WritesQuotedPath runs the script in a local
+// pwsh and verifies that it writes to the path given, with all five
+// single-quote characters in the file name.
+func TestBuildWinRMStreamFileScript_WritesQuotedPath(t *testing.T) {
+	t.Parallel()
+	pwsh, err := exec.LookPath("pwsh")
+	if err != nil {
+		t.Skip("pwsh not on PATH")
+	}
+	path := filepath.Join(t.TempDir(), "a'\u2018\u2019\u201a\u201bb.bin")
+
+	cmd := exec.CommandContext(t.Context(), pwsh, "-NoProfile", "-NonInteractive", "-EncodedCommand",
+		encodePSScript(buildWinRMStreamFileScript(path)))
+	cmd.Stdin = strings.NewReader(base64.StdEncoding.EncodeToString([]byte("payload")) + "\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("pwsh: %v\n%s", err, out)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "payload" {
+		t.Errorf("content = %q, want %q", got, "payload")
+	}
+}
+
 // TestDecryptWinRMEncryptedResponse_Normal verifies the happy path: a
 // well-formed single-part response decrypts to the expected plaintext.
 func TestDecryptWinRMEncryptedResponse_Normal(t *testing.T) {
@@ -905,6 +966,74 @@ func TestDecryptWinRMEncryptedResponse_MissingOriginalContent(t *testing.T) {
 	}
 }
 
+// TestDecryptWinRMEncryptedResponse_LengthBounds verifies that a signature or
+// content length the payload can't satisfy returns an error, and that a
+// content length equal to the remaining bytes is accepted.
+func TestDecryptWinRMEncryptedResponse_LengthBounds(t *testing.T) {
+	t.Parallel()
+	const sealedLen = 8
+	remaining := sealedLen + len("\r\n--"+winrmMIMEBoundary+"--\r\n")
+
+	cases := []struct {
+		name        string
+		sigLen      uint32
+		originalLen int
+		wantErr     string // empty means success
+	}{
+		{"exact sealed length", 16, sealedLen, ""},
+		{"all remaining bytes", 16, remaining, ""},
+		{"one past remaining bytes", 16, remaining + 1, "truncated"},
+		{"max int32 content", 16, math.MaxInt32, "truncated"},
+		{"max int content", 16, math.MaxInt, "truncated"},
+		{"max int less header and signature", 16, math.MaxInt - 20, "truncated"},
+		{"negative content", 16, -1, "non-negative"},
+		{"min int content", 16, math.MinInt, "non-negative"},
+		{"empty signature", 0, sealedLen, "signature length"},
+		{"short signature", 15, sealedLen, "signature length"},
+		{"long signature", 17, sealedLen, "signature length"},
+		{"max int32 signature", math.MaxInt32, sealedLen, "signature length"},
+		{"min int32 bit pattern signature", 1 << 31, sealedLen, "signature length"},
+		{"max uint32 signature", math.MaxUint32, sealedLen, "signature length"},
+		{"max signature and max content", math.MaxUint32, math.MaxInt, "signature length"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			payload := makePayload(make([]byte, 16), make([]byte, sealedLen))
+			binary.LittleEndian.PutUint32(payload, tc.sigLen)
+
+			got, err := decryptWinRMEncryptedResponse(buildEncryptedResponseBody(payload, tc.originalLen), identitySession{})
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if len(got) != tc.originalLen {
+					t.Errorf("got %d bytes, want %d", len(got), tc.originalLen)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("err = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// TestDecryptWinRMEncryptedResponse_PayloadBounds verifies that a payload
+// that ends inside the length prefix or the signature returns an error.
+func TestDecryptWinRMEncryptedResponse_PayloadBounds(t *testing.T) {
+	t.Parallel()
+	full := makePayload(make([]byte, 16), nil)
+	for _, n := range []int{0, 3, 4, 19} {
+		body := buildEncryptedResponseBody(nil, 0)
+		body = body[:bytes.LastIndex(body, []byte("\r\n--"))]
+		body = append(body, full[:n]...)
+		if _, err := decryptWinRMEncryptedResponse(body, identitySession{}); err == nil {
+			t.Errorf("payload of %d bytes: got nil error", n)
+		}
+	}
+}
+
 // TestParseWinRMOriginalContentLength exercises the header field parser in
 // isolation, including field-order independence and error cases.
 func TestParseWinRMOriginalContentLength(t *testing.T) {
@@ -920,6 +1049,9 @@ func TestParseWinRMOriginalContentLength(t *testing.T) {
 		{"type=application/soap+xml;charset=UTF-8", 0, true},            // missing Length
 		{"type=application/soap+xml;charset=UTF-8;Length=abc", 0, true}, // non-numeric
 		{"Length=-1", 0, true}, // negative length
+		{"Length=" + strconv.Itoa(math.MaxInt), math.MaxInt, false},
+		{"Length=9223372036854775808", 0, true}, // above the int range
+		{"Length=", 0, true},                    // empty value
 	}
 	for _, c := range cases {
 		got, err := parseWinRMOriginalContentLength(c.line)

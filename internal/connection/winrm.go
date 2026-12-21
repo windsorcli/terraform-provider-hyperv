@@ -558,15 +558,29 @@ const base64LineLen = 76
 // lint:allow-long-comment
 const streamFileBufSize = 256 * 1024
 
+// psSingleQuoteEscaper doubles each character that PowerShell's tokenizer
+// accepts as a single quote: U+0027 and U+2018 through U+201B.
+var psSingleQuoteEscaper = strings.NewReplacer(
+	"'", "''",
+	"\u2018", "\u2018\u2018",
+	"\u2019", "\u2019\u2019",
+	"\u201a", "\u201a\u201a",
+	"\u201b", "\u201b\u201b",
+)
+
+// escapePSSingleQuoted escapes s for use between the quotes of a
+// single-quoted PowerShell string.
+func escapePSSingleQuoted(s string) string {
+	return psSingleQuoteEscaper.Replace(s)
+}
+
 // buildWinRMStreamFileScript emits a single-statement PS body that reads
 // newline-delimited base64 from stdin and writes the decoded bytes to
 // remotePath. Single-line so it stays well under MaxCommandLine even
-// before -EncodedCommand wrapping. Any single quote in remotePath is
-// doubled to escape the single-quoted PS string -- standard PS escaping.
+// before -EncodedCommand wrapping.
 func buildWinRMStreamFileScript(remotePath string) string {
-	escaped := strings.ReplaceAll(remotePath, "'", "''")
 	return `[Console]::InputEncoding = [Text.UTF8Encoding]::new($false); ` +
-		`$stream = [IO.File]::OpenWrite('` + escaped + `'); ` +
+		`$stream = [IO.File]::OpenWrite('` + escapePSSingleQuoted(remotePath) + `'); ` +
 		`try { $stream.SetLength(0); $reader = [Console]::In; ` +
 		`while ($null -ne ($line = $reader.ReadLine())) { ` +
 		`if ($line.Length -gt 0) { $bytes = [Convert]::FromBase64String($line); ` +
@@ -1021,12 +1035,15 @@ func buildWinRMEncryptedBody(plaintext, sealed, signature []byte) []byte {
 	return buf.Bytes()
 }
 
+// winrmSignatureLen is the size in bytes of an NTLM message signature.
+const winrmSignatureLen = 16
+
 // decryptWinRMEncryptedResponse parses the WS-Management
 // multipart/encrypted response body and decrypts each MIME part using
 // the NTLM session. The format uses tab-indented pseudo-headers with no
 // blank line before the binary body, so it isn't standard MIME and
 // mime/multipart can't parse it; instead this locates the octet-stream
-// anchor and extracts exactly 4 + sigLen + originalContentLen bytes
+// anchor and extracts exactly 4 + 16 + originalContentLen bytes
 // using the preceding OriginalContent: Length value, avoiding a
 // boundary search that bytes.Split would misparse if ciphertext
 // happened to contain the boundary bytes.
@@ -1065,20 +1082,25 @@ func decryptWinRMEncryptedResponse(respBody []byte, session interface {
 		if len(payload) < 4 {
 			return nil, fmt.Errorf("winrm: encrypted payload too short (%d bytes)", len(payload))
 		}
-		sigLen := int(binary.LittleEndian.Uint32(payload[:4]))
-		need := 4 + sigLen + originalLen
-		if len(payload) < need {
-			return nil, fmt.Errorf("winrm: encrypted payload truncated (need %d, have %d)", need, len(payload))
+		if sigLen := binary.LittleEndian.Uint32(payload); sigLen != winrmSignatureLen {
+			return nil, fmt.Errorf("winrm: encrypted payload signature length is %d, want %d", sigLen, winrmSignatureLen)
 		}
-		sig := payload[4 : 4+sigLen]
-		sealed := payload[4+sigLen : need]
+		payload = payload[4:]
+		if len(payload) < winrmSignatureLen {
+			return nil, fmt.Errorf("winrm: encrypted payload truncated (need a %d-byte signature, have %d bytes)", winrmSignatureLen, len(payload))
+		}
+		sig, body := payload[:winrmSignatureLen], payload[winrmSignatureLen:]
+		if originalLen > len(body) {
+			return nil, fmt.Errorf("winrm: encrypted payload truncated (need %d content bytes, have %d)", originalLen, len(body))
+		}
+		sealed := body[:originalLen]
 
 		decrypted, err := session.Unwrap(sealed, sig)
 		if err != nil {
 			return nil, err
 		}
 		message = append(message, decrypted...)
-		rest = rest[idx+len(anchor)+need:]
+		rest = body[originalLen:]
 	}
 
 	if len(message) == 0 {

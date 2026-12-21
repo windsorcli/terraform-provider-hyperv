@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -612,6 +613,11 @@ func (b *sshBackend) StreamFile(ctx context.Context, localPath, remotePath strin
 		return errors.New("ssh: backend not open -- call Open first")
 	}
 
+	remoteDir, remoteName := splitRemotePath(remotePath)
+	if err := validateSCPTarget(remoteDir, remoteName); err != nil {
+		return err
+	}
+
 	// Lazy reconnect on dead client, mirroring RunScript's policy.
 	if !b.alive.Load() {
 		if err := b.reconnect(ctx); err != nil {
@@ -633,9 +639,30 @@ func (b *sshBackend) StreamFile(ctx context.Context, localPath, remotePath strin
 		return fmt.Errorf("ssh: stat local %s: %w", localPath, err)
 	}
 
-	remoteDir, remoteName := splitRemotePath(remotePath)
 	if err := scpSink(ctx, client, remoteDir, remoteName, info.Size(), src); err != nil {
 		return err
+	}
+	return nil
+}
+
+// validateSCPTarget returns an error unless the remote shell reads dir as
+// literal text inside double quotes and name fits on one SCP header line.
+// It accepts `$` only at the end of a path component, as in the admin share
+// `//host/c$`, and at most one `%`, because cmd.exe expands `%NAME%`.
+func validateSCPTarget(dir, name string) error {
+	if strings.ContainsFunc(dir+name, unicode.IsControl) {
+		return fmt.Errorf("ssh: remote path %q contains a control character", dir+"/"+name)
+	}
+	if strings.ContainsAny(dir, "\"`\u201c\u201d\u201e") {
+		return fmt.Errorf("ssh: remote directory %q contains a double quote or a backtick", dir)
+	}
+	for component := range strings.SplitSeq(dir, "/") {
+		if strings.Contains(strings.TrimSuffix(component, "$"), "$") {
+			return fmt.Errorf("ssh: remote directory %q contains \"$\" before the end of a path component", dir)
+		}
+	}
+	if strings.Count(dir, "%") > 1 {
+		return fmt.Errorf("ssh: remote directory %q contains more than one \"%%\"", dir)
 	}
 	return nil
 }
@@ -643,9 +670,7 @@ func (b *sshBackend) StreamFile(ctx context.Context, localPath, remotePath strin
 // scpStartCmd formats the `scp -t <dir>` command line with `<dir>`
 // double-quoted so the remote shell (cmd.exe on Windows OpenSSH,
 // /bin/sh on Linux) treats it as a single argument even when the
-// path contains spaces. Embedded `"` is not handled because Windows
-// filename rules forbid it and POSIX paths almost never carry it; if
-// either changes the tests in ssh_test.go will surface the gap.
+// path contains spaces. remoteDir MUST pass validateSCPTarget first.
 func scpStartCmd(remoteDir string) string {
 	return `scp -t "` + remoteDir + `"`
 }
