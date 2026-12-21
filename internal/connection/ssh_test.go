@@ -647,3 +647,56 @@ func TestWaitForDone_ReturnsDoneResultBeforeCtxExpires(t *testing.T) {
 		t.Errorf("err = %v, want %v", err, sentinel)
 	}
 }
+
+// TestValidateSCPTarget checks which directories and file names the SCP
+// sink accepts.
+func TestValidateSCPTarget(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		dir     string
+		file    string
+		wantErr string // empty means accepted
+	}{
+		{"drive path", "C:/Program Files/hyperv", "a.iso", ""},
+		{"admin share", "//host/c$/images", "a.iso", ""},
+		{"single quotes", "C:/it's/\u2018a\u2019", "a.iso", ""},
+		{"non-ASCII letters", "C:/Bänke", "ü.iso", ""},
+		{"double quote in file name", "C:/a", "a\u201cb.iso", ""},
+		{"U+0022 in directory", "C:/a\"b", "a.iso", "double quote"},
+		{"U+201C in directory", "C:/a\u201cb", "a.iso", "double quote"},
+		{"U+201D in directory", "C:/a\u201db", "a.iso", "double quote"},
+		{"U+201E in directory", "C:/a\u201eb", "a.iso", "double quote"},
+		{"backtick in directory", "C:/a`b", "a.iso", "backtick"},
+		{"dollar parenthesis in directory", "C:/a$(b)", "a.iso", "$("},
+		{"line feed in directory", "C:/a\nb", "a.iso", "control character"},
+		{"line feed in file name", "C:/a", "a\nb.iso", "control character"},
+		{"NUL in file name", "C:/a", "a\x00b.iso", "control character"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := validateSCPTarget(tc.dir, tc.file)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Errorf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("err = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// TestSSHStreamFile_ValidatesRemotePath verifies that StreamFile checks the
+// remote path before it uses the connection or opens the local file.
+func TestSSHStreamFile_ValidatesRemotePath(t *testing.T) {
+	t.Parallel()
+	b := &sshBackend{client: &ssh.Client{}}
+	err := b.StreamFile(t.Context(), "does-not-exist", `C:\a"b\c.iso`)
+	if err == nil || !strings.Contains(err.Error(), "remote directory") {
+		t.Errorf("err = %v, want a remote directory error", err)
+	}
+}
