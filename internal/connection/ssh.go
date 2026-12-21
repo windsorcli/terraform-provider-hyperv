@@ -647,14 +647,22 @@ func (b *sshBackend) StreamFile(ctx context.Context, localPath, remotePath strin
 
 // validateSCPTarget returns an error unless the remote shell reads dir as
 // literal text inside double quotes and name fits on one SCP header line.
-// The rejected characters cover cmd.exe, POSIX shells, and PowerShell. A
-// lone `$` is accepted because admin shares such as `//host/c$` use it.
+// It accepts `$` only at the end of a path component, as in the admin share
+// `//host/c$`, and at most one `%`, because cmd.exe expands `%NAME%`.
 func validateSCPTarget(dir, name string) error {
 	if strings.ContainsFunc(dir+name, unicode.IsControl) {
 		return fmt.Errorf("ssh: remote path %q contains a control character", dir+"/"+name)
 	}
-	if strings.ContainsAny(dir, "\"`\u201c\u201d\u201e") || strings.Contains(dir, "$(") {
-		return fmt.Errorf("ssh: remote directory %q contains a double quote, a backtick, or \"$(\"", dir)
+	if strings.ContainsAny(dir, "\"`\u201c\u201d\u201e") {
+		return fmt.Errorf("ssh: remote directory %q contains a double quote or a backtick", dir)
+	}
+	for component := range strings.SplitSeq(dir, "/") {
+		if strings.Contains(strings.TrimSuffix(component, "$"), "$") {
+			return fmt.Errorf("ssh: remote directory %q contains \"$\" before the end of a path component", dir)
+		}
+	}
+	if strings.Count(dir, "%") > 1 {
+		return fmt.Errorf("ssh: remote directory %q contains more than one \"%%\"", dir)
 	}
 	return nil
 }
