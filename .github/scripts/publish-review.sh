@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publishes the review that the model wrote to /tmp/summary-block.md (required)
 # and /tmp/review-comments.json (optional). A missing summary posts a stub and
-# fails the job.
+# fails the job. Rejected comments go to the job summary, and the job fails.
 # Required env: GH_TOKEN, GH_REPO (owner/repo), PR_NUMBER, PR_HEAD_SHA.
 set -euo pipefail
 
@@ -50,13 +50,22 @@ PY
 gh api --method PATCH "repos/${GH_REPO}/pulls/${PR_NUMBER}" --field body=@/tmp/pr-body.new.md > /dev/null
 echo "Sticky summary upserted into PR #${PR_NUMBER}."
 
-if [ -s "$COMMENTS" ] && [ "$(jq 'length' "$COMMENTS" 2>/dev/null || echo 0)" -gt 0 ]; then
-  jq -n --arg sha "$PR_HEAD_SHA" --slurpfile c "$COMMENTS" \
-    '{commit_id:$sha, event:"COMMENT", comments:$c[0]}' > /tmp/review.json
-  if gh api -X POST "repos/${GH_REPO}/pulls/${PR_NUMBER}/reviews" --input /tmp/review.json > /dev/null; then
+if [ -s "$COMMENTS" ] && ! jq -e '. == []' "$COMMENTS" > /dev/null 2>&1; then
+  if jq -n --arg sha "$PR_HEAD_SHA" --slurpfile c "$COMMENTS" \
+      '{commit_id:$sha, event:"COMMENT", comments:$c[0]}' > /tmp/review.json &&
+    gh api -X POST "repos/${GH_REPO}/pulls/${PR_NUMBER}/reviews" --input /tmp/review.json > /dev/null; then
     echo "Posted $(jq 'length' "$COMMENTS") inline comment(s)."
   else
-    echo "::warning::Inline review POST failed (line anchors may be stale); summary still posted."
+    {
+      echo "Inline comments that GitHub did not accept:"
+      echo
+      echo "~~~~json"
+      cat "$COMMENTS"
+      echo
+      echo "~~~~"
+    } >> "$GITHUB_STEP_SUMMARY"
+    echo "::error::The inline comments were not posted. The job summary has them."
+    STATUS=1
   fi
 fi
 

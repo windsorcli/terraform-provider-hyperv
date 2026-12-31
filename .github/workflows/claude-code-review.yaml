@@ -195,8 +195,12 @@ jobs:
             --tools "Read,Grep,Glob,Write"
             --allowedTools "Edit(//tmp/summary-block.md),Edit(//tmp/review-comments.json),Edit(//tmp/resolve-thread-ids.txt)"
             --disallowedTools "Read(./.git/**)"
-      - name: Upload review output
+      - name: Reject output containing credentials
+        id: scrub
         if: always() && steps.head.outputs.sha != ''
+        run: bash .github/scripts/scrub-review.sh
+      - name: Upload review output
+        if: always() && steps.scrub.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: review-output
@@ -206,7 +210,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
       - name: Upload thread ids
-        if: always() && steps.head.outputs.sha != ''
+        if: always() && steps.scrub.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: resolve-thread-ids
@@ -233,8 +237,6 @@ jobs:
         with:
           name: review-output
           path: /tmp
-      - name: Reject output containing credentials
-        run: bash .github/scripts/scrub-review.sh
       - name: Publish review
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -311,8 +313,12 @@ jobs:
             --tools "Read,Grep,Glob,Write"
             --allowedTools "Edit(//tmp/resolve-thread-ids.txt)"
             --disallowedTools "Read(./.git/**)"
-      - name: Upload thread ids
+      - name: Reject output containing credentials
+        id: scrub
         if: always() && steps.threads.outputs.count != '0'
+        run: bash .github/scripts/scrub-review.sh
+      - name: Upload thread ids
+        if: always() && steps.scrub.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: resolve-thread-ids
