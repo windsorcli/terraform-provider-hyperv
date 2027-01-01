@@ -7,8 +7,9 @@ Report as important:
 - A CRUD method or `Configure` that breaks the framework contract: it does not remove a missing resource from state in `Read`, it does not guard `req.ProviderData == nil`, or it keeps per-call state on the resource struct.
 - A renamed, removed, retyped, or restructured attribute without a new schema version and an `UpgradeState` step. If you are not sure that a change is breaking, report it.
 - A secret attribute without `Sensitive: true`, or a new secret field name that the `tflog` mask in `internal/provider/provider.go` does not cover.
-- A secret, a request or response body, or script input or output in a log field or an error message.
-- A credential read from the environment outside `internal/provider/backend_select.go`.
+- A secret, a request or response body, or script input or output in a log field.
+- A secret or script input in an error message. Script output (stdout and stderr) in an error is deliberate.
+- Provider code that reads a credential from the environment outside `internal/provider/backend_select.go`. `internal/acctest`, `_test.go` files, and `hack/` read credentials by design.
 - `log.Printf` or `fmt.Println` in provider code, which corrupts the plugin protocol.
 - In `internal/scripts`: syntax or a cmdlet that PowerShell 5.1 does not have, a `DateTime` in JSON output without `.ToString('o')`, `ConvertTo-Json` without `-Depth`, `Write-Host` or other text on stdout besides the JSON, and input stored in `$args`.
 - A script that expects `New-*`, `Set-*`, or `Remove-*` to succeed when run twice, with no explicit check.
