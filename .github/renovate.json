@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended",
     "github>aquaproj/aqua-renovate-config#2.16.0",
+    "github>windsorcli/.github//renovate/default#v2.2.0",
     ":dependencyDashboard"
   ],
   "packageRules": [
@@ -51,6 +52,7 @@
     {
       "description": "A person reviews GitHub Actions updates, after a 7-day wait",
       "matchManagers": ["github-actions"],
+      "matchPackageNames": ["!windsorcli/**"],
       "automerge": false,
       "minimumReleaseAge": "7 days"
     },
