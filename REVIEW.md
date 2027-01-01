@@ -23,4 +23,6 @@ Report as a nit:
 
 Scripts do not set `StrictMode`, error preferences, or encoding. The provider prepends `internal/scripts/common/preamble.ps1` to each one, so do not report these as missing.
 
+The shared workflow that `claude-code-review.yaml` calls sets the job conditions, permissions, concurrency, and credential scan. Do not report one as missing from the caller.
+
 Do not report style, refactoring ideas, or what `golangci-lint`, PSScriptAnalyzer, or `task lint:comments` checks in CI.
