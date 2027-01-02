@@ -3,7 +3,7 @@
   "extends": [
     "config:recommended",
     "github>aquaproj/aqua-renovate-config#2.16.0",
-    "github>windsorcli/.github//renovate/default#v2.5.0",
+    "github>windsorcli/.github//renovate/default#v2.6.1",
     ":dependencyDashboard"
   ],
   "packageRules": [
